@@ -2,8 +2,8 @@
 
 Een mod voor Claude Code die boven het invoerveld een voortgangsbalk toont zolang Claude aan een taak werkt.
 
-- Houdt Claude een takenlijst bij, dan vult de balk zich met het aantal afgeronde stappen (bijv. `60% 3/5 stappen · 1m12s`) en staat eronder waar Claude nu mee bezig is.
-- Zonder takenlijst schuift er een blokje heen en weer, met het aantal acties en de verstreken tijd.
+- De mod vraagt Claude om bij elke taak eerst een stappenplan te maken. Daarmee vult de balk zich met het aantal afgeronde stappen (bijv. `60% · 3 klaar, 2 te gaan · 1m12s`) en staat eronder waar Claude nu mee bezig is.
+- Zolang er nog geen stappenplan is (bijv. bij een korte vraag), schuift er een blokje heen en weer, met het aantal acties en de verstreken tijd.
 - Zodra Claude klaar is, verdwijnt de balk.
 
 ## Installeren

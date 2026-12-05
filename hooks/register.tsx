@@ -16,7 +16,7 @@ function bar(p: Progress): { line: string; label: string } {
     const filled = Math.round(ratio * WIDTH)
     return {
       line: '█'.repeat(filled) + '░'.repeat(WIDTH - filled),
-      label: `${Math.round(ratio * 100)}%  ${p.done}/${p.total} stappen · ${time}`,
+      label: `${Math.round(ratio * 100)}% · ${p.done} klaar, ${p.total - p.done} te gaan · ${time}`,
     }
   }
 
@@ -27,7 +27,7 @@ function bar(p: Progress): { line: string; label: string } {
   const pos = step <= span ? step : span * 2 - step
   return {
     line: '░'.repeat(pos) + '█'.repeat(block) + '░'.repeat(span - pos),
-    label: `bezig · ${p.tools} acties · ${time}`,
+    label: `nog geen stappenplan · ${p.tools} acties · ${time}`,
   }
 }
 
@@ -52,12 +52,39 @@ export const register: Register = on => {
     return { total: Math.max(0, created - deleted), done }
   }
 
+  // Vraag Claude om bij elke taak eerst een stappenplan te maken, zodat de balk echte voortgang toont.
+  on('prompt.compose', async ($, e, next) => {
+    const composed = await next(e)
+    const tool = e.tools.includes('TaskCreate') ? 'TaskCreate' : e.tools.includes('TodoWrite') ? 'TodoWrite' : null
+    if (tool === null) return composed
+    const how =
+      tool === 'TaskCreate'
+        ? 'create one task per step with TaskCreate before you start, then use TaskUpdate to set each to in_progress when you begin it and completed as soon as it is done'
+        : 'write the full list of steps with TodoWrite before you start, then update it to mark each step in_progress when you begin it and completed as soon as it is done'
+    return {
+      sections: [
+        ...composed.sections,
+        {
+          id: 'voortgangsbalk:plan',
+          scope: 'session',
+          text:
+            `# Progress tracking\nThe user sees a progress bar computed from your task list. For every request that takes more than one action, ${how}. ` +
+            'List every step you expect up front, so the bar shows how much work is done and how much remains; add steps if the plan grows. Keep steps a similar size.',
+        },
+      ],
+    }
+  })
+
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
       const now = await $.clock.now()
-      statuses.clear()
-      created = 0
-      await update($, progress, () => ({ startedAt: now, now, tools: 0, total: 0, done: 0, current: '' }))
+      // Een onafgewerkt stappenplan van een vorige beurt loopt door; een afgewerkt begint opnieuw.
+      const before = counts()
+      if (before.done >= before.total) {
+        statuses.clear()
+        created = 0
+      }
+      await update($, progress, () => ({ startedAt: now, now, tools: 0, ...counts(), current: '' }))
       tick?.cancel()
       tick = $.clock.every(250, async () => {
         const t = await $.clock.now()
