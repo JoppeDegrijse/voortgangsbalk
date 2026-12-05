@@ -1,0 +1,5 @@
+{
+  "name": "voortgangsbalk",
+  "owner": { "name": "JoppeDegrijse" },
+  "plugins": [{ "name": "voortgangsbalk", "source": "./" }]
+}

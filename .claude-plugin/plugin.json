@@ -1,0 +1,1 @@
+{ "name": "voortgangsbalk", "version": "0.1.0", "description": "Toont een voortgangsbalk boven de prompt zolang Claude aan een taak werkt", "types": "./types/index.d.ts", "license": "MIT" }
