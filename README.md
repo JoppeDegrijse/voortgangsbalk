@@ -8,12 +8,12 @@ Een omkaderd ASCII-paneel in 3D, programmer-style:
 ╭────────────────────────────────────────────────────╮
 │ voortgangsbalk ── stap 2/4 ── 00:01:12 /           │
 │                                                    │
-│            ##    ######  ######  ##  ##            │
-│         ####::  ##  ##::##  ##::  :## ::           │
-│          ##::  ##  ##::##  ##::  ## ::             │
-│         ##::  ##  ##::##  ##:: ## ::               │
-│      ######  ######::######::##  ##                │
-│       ::::::  ::::::  ::::::  ::  ::               │
+│    ██╗   ██████╗ ██████╗ ██╗ ██╗                   │
+│  ████║   ██║ ██║ ██║ ██║ ╚═╝██║╝                   │
+│  ╚═██║   ██║ ██║ ██║ ██║   ██║╝                    │
+│    ██║   ██║ ██║ ██║ ██║  ██║╝                     │
+│  ██████╗ ██████║ ██████║ ██║ ██╗                   │
+│  ╚═════╝ ╚═════╝ ╚═════╝ ╚═╝ ╚═╝                   │
 │                                                    │
 │   [######%%%%%%%%%%=...........................]   │
 │  [########%%%%%%%%=...........................]:   │
@@ -24,7 +24,7 @@ Een omkaderd ASCII-paneel in 3D, programmer-style:
 ╰────────────────────────────────────────────────────╯
 ```
 
-- Het percentage staat er gigantisch in, cursief en geëxtrudeerd: een gedimde schaduw van `:` valt schuin naar achteren.
+- Het percentage staat er gigantisch in, in massieve blokletters met een gedimde 3D-rand rechts en onder.
 - Drie balken staan verspringend achter elkaar als plakken; de overgang `#` → `%` → `=` golft mee terwijl Claude werkt.
 - Daaronder de vorige, huidige en volgende stap uit Claude's takenlijst (`[x]`, `[>]`, `[ ]`) en als shell-prompt wat Claude nu doet.
 

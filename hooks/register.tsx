@@ -48,23 +48,23 @@ const FONT: Record<string, string[]> = {
 }
 
 /**
- * Het percentage in reuzenletters: cursief (elke regel hoger een teken verder naar rechts)
- * en geëxtrudeerd, met een schaduw van ':' die schuin naar rechtsonder valt.
+ * Het percentage in reuzenletters met een 3D-rand: massieve blokken '█' en rechts en
+ * onder een rand van '╗║╝═╚', zoals een terminal-banner. Niet schuin, zodat de cijfers
+ * leesbaar blijven; binnen de omtrek van een cijfer (de gaten in 0, 8, ...) komt geen rand.
  */
 export function giant(text: string): string[] {
   const rows = 5
   const glyphs = [...text].map(ch => FONT[ch] ?? FONT['~']!)
   const flat: string[] = []
-  // Per regel welke kolommen binnen de omtrek van een cijfer vallen: daar komt geen schaduw.
   const inside: boolean[][] = []
   for (let r = 0; r < rows; r += 1) {
-    let line = ' '.repeat(rows - 1 - r)
-    const mask: boolean[] = [...line].map(() => false)
+    let line = ''
+    const mask: boolean[] = []
     glyphs.forEach((g, gi) => {
       const part = g[r] ?? ''
       const first = part.indexOf('#')
       const last = part.lastIndexOf('#')
-      for (let i = 0; i < part.length; i += 1) mask.push(first >= 0 && i >= first && i <= last)
+      for (let i = 0; i < part.length; i += 1) mask.push(first >= 0 && i > first && i < last)
       line += part
       if (gi < glyphs.length - 1) {
         line += '  '
@@ -74,18 +74,35 @@ export function giant(text: string): string[] {
     flat.push(line)
     inside.push(mask)
   }
-  const width = Math.max(...flat.map(l => l.length)) + 2
-  const grid = Array.from({ length: rows + 1 }, (_, r) => [...(flat[r] ?? '').padEnd(width)])
-  // Extrusie: achter elk '#' een ':' één regel lager en één teken naar rechts, buiten de cijfers.
-  for (let r = 0; r < rows; r += 1) {
-    for (let c = 0; c < width - 1; c += 1) {
-      const below = grid[r + 1]
-      if (grid[r]?.[c] === '#' && below !== undefined && below[c + 1] === ' ' && inside[r + 1]?.[c + 1] !== true) {
-        below[c + 1] = ':'
+  const width = Math.max(...flat.map(l => l.length)) + 1
+  const on = (r: number, c: number) => flat[r]?.[c] === '#'
+  const out: string[] = []
+  for (let r = 0; r <= rows; r += 1) {
+    let line = ''
+    for (let c = 0; c < width; c += 1) {
+      if (on(r, c)) {
+        line += '█'
+        continue
       }
+      if (inside[r]?.[c] === true && on(r, c - 1) === false && on(r - 1, c) === false) {
+        line += ' '
+        continue
+      }
+      const ul = on(r - 1, c - 1)
+      const u = on(r - 1, c)
+      const l = on(r, c - 1)
+      const hole = inside[r]?.[c] === true
+      if (l && ul) line += '║'
+      else if (l) line += '╗'
+      else if (hole) line += ' '
+      else if (u && ul) line += '═'
+      else if (ul) line += '╝'
+      else if (u) line += '╚'
+      else line += ' '
     }
+    out.push(line.trimEnd())
   }
-  return grid.map(row => row.join('').trimEnd())
+  return out
 }
 
 /** Drie gestapelde plakken, elk een teken verschoven voor diepte; de overgang #→%→= golft mee. */
@@ -147,11 +164,11 @@ export function promptOf(p: Progress): string {
   return `$ ${p.current !== '' ? p.current : 'claude --werkt'}${cursor}`
 }
 
-/** Knipt een regel in stukken per soort teken, zodat '#' fel en ':' en '.' gedimd kunnen. */
+/** Knipt een regel in stukken per soort teken, zodat blokken en '#' fel zijn en randen en '.' gedimd. */
 export function runs(line: string): { text: string; dim: boolean }[] {
   const out: { text: string; dim: boolean }[] = []
   for (const ch of line) {
-    const dim = ch === ':' || ch === '.'
+    const dim = ch === '.' || ch === ':' || '╗║╝═╚'.includes(ch)
     const last = out[out.length - 1]
     if (last !== undefined && last.dim === dim) last.text += ch
     else out.push({ text: ch, dim })
