@@ -19,6 +19,11 @@ function clock(seconds: number): string {
 
 /** Hoe ver de taak is, van 0 tot 1, en of dat een schatting is. */
 export function ratioOf(p: Progress): { ratio: number; estimated: boolean } {
+  if (p.finishedAt !== undefined) return { ratio: 1, estimated: false }
+  return rawRatioOf(p)
+}
+
+function rawRatioOf(p: Progress): { ratio: number; estimated: boolean } {
   if (p.total > 0) {
     // Een stap die bezig is telt voor de helft, zodat de balk niet stilstaat.
     return { ratio: Math.min(1, (p.done + 0.5 * (p.active ?? 0)) / p.total), estimated: false }
@@ -31,78 +36,47 @@ export function ratioOf(p: Progress): { ratio: number; estimated: boolean } {
 // ASCII-art
 // ---------------------------------------------------------------------------
 
-// Reuzencijfers van '#', 5 regels hoog en 6 breed: strak blokfont.
-const FONT: Record<string, string[]> = {
-  '0': ['######', '##  ##', '##  ##', '##  ##', '######'],
-  '1': ['  ##  ', '####  ', '  ##  ', '  ##  ', '######'],
-  '2': ['######', '    ##', '######', '##    ', '######'],
-  '3': ['######', '    ##', ' #####', '    ##', '######'],
-  '4': ['##  ##', '##  ##', '######', '    ##', '    ##'],
-  '5': ['######', '##    ', '######', '    ##', '######'],
-  '6': ['######', '##    ', '######', '##  ##', '######'],
-  '7': ['######', '    ##', '   ## ', '  ##  ', '  ##  '],
-  '8': ['######', '##  ##', '######', '##  ##', '######'],
-  '9': ['######', '##  ##', '######', '    ##', '######'],
-  '%': ['##  ##', '   ## ', '  ##  ', ' ##   ', '##  ##'],
-  '~': ['      ', ' ##  #', '#  ## ', '      ', '      '],
+// Klein ASCII-font, 3 regels hoog: alleen echte ASCII-tekens.
+const SMALL: Record<string, [string, string, string]> = {
+  '0': [' __ ', '|  |', '|__|'], '1': ['    ', ' /| ', '  | '], '2': [' __ ', ' __|', '|__ '],
+  '3': [' __ ', ' __|', ' __|'], '4': ['    ', '|__|', '   |'], '5': [' __ ', '|__ ', ' __|'],
+  '6': [' __ ', '|__ ', '|__|'], '7': [' __ ', '   |', '   |'], '8': [' __ ', '|__|', '|__|'],
+  '9': [' __ ', '|__|', ' __|'], '%': ['    ', 'O / ', ' / O'], '~': ['    ', ' /\\/', '    '],
+  K: ['    ', '|_/ ', '| \\ '], L: ['    ', '|   ', '|__ '], A: [' __ ', '|__|', '|  |'],
+  R: [' __ ', '|__|', '|  \\'], '!': ['  ', '| ', 'o '],
 }
 
-/**
- * Het percentage in reuzenletters met een 3D-rand: massieve blokken '█' en rechts en
- * onder een rand van '╗║╝═╚', zoals een terminal-banner. Niet schuin, zodat de cijfers
- * leesbaar blijven; binnen de omtrek van een cijfer (de gaten in 0, 8, ...) komt geen rand.
- */
-export function giant(text: string): string[] {
-  const rows = 5
-  const glyphs = [...text].map(ch => FONT[ch] ?? FONT['~']!)
-  const flat: string[] = []
-  const inside: boolean[][] = []
-  for (let r = 0; r < rows; r += 1) {
-    let line = ''
-    const mask: boolean[] = []
-    glyphs.forEach((g, gi) => {
-      const part = g[r] ?? ''
-      const first = part.indexOf('#')
-      const last = part.lastIndexOf('#')
-      for (let i = 0; i < part.length; i += 1) mask.push(first >= 0 && i > first && i < last)
-      line += part
-      if (gi < glyphs.length - 1) {
-        line += '  '
-        mask.push(false, false)
-      }
-    })
-    flat.push(line)
-    inside.push(mask)
+/** Tekst in het kleine ASCII-font: drie regels. */
+export function small(text: string): string[] {
+  return [0, 1, 2].map(r => [...text].map(ch => (SMALL[ch] ?? SMALL['~']!)[r]).join(' '))
+}
+
+// De ontploffing bij 100%, beeldje voor beeldje.
+const BOOM: string[][] = [
+  ['', '         .', ''],
+  ['        \\|/', '       --*--', '        /|\\'],
+  ['    .  \\ | /  .', '   -- -- * -- --', "    '  / | \\  '"],
+  ["  *  .  \\ ' /  .  *", ' .  -=< BOOM >=-  .', "  *  '  / , \\  '  *"],
+  [" .  '   *   .   '  .", '  *   ( KABOOM )   *', " '  .   *   '   .  '"],
+  ["   .    '    .   '", ' *    . ` , .    *', "   '    .    '   ."],
+]
+const FRAME_MS = 160
+/** Hoe lang de balk na 100% blijft staan: ontploffing en daarna "KLAAR!". */
+export const LINGER_MS = 3200
+
+/** Het grote stuk van het paneel: percentage, ontploffing of KLAAR!. */
+export function heroOf(p: Progress): string[] {
+  if (p.finishedAt !== undefined) {
+    const frame = Math.floor(Math.max(0, p.now - p.finishedAt) / FRAME_MS)
+    const boom = BOOM[frame]
+    if (boom !== undefined) return boom
+    const twinkle = Math.floor(p.now / 300) % 2 === 0
+    const l = twinkle ? [' *  . ', ' .  * ', '  * . '] : [' .  * ', ' *  . ', '  . * ']
+    const r = twinkle ? ['  .  *', ' *  . ', '  . * '] : ['  *  .', ' .  * ', '  * . ']
+    return small('KLAAR!').map((line, i) => `${l[i]}${line}${r[i]}`)
   }
-  const width = Math.max(...flat.map(l => l.length)) + 1
-  const on = (r: number, c: number) => flat[r]?.[c] === '#'
-  const out: string[] = []
-  for (let r = 0; r <= rows; r += 1) {
-    let line = ''
-    for (let c = 0; c < width; c += 1) {
-      if (on(r, c)) {
-        line += '█'
-        continue
-      }
-      if (inside[r]?.[c] === true && on(r, c - 1) === false && on(r - 1, c) === false) {
-        line += ' '
-        continue
-      }
-      const ul = on(r - 1, c - 1)
-      const u = on(r - 1, c)
-      const l = on(r, c - 1)
-      const hole = inside[r]?.[c] === true
-      if (l && ul) line += '║'
-      else if (l) line += '╗'
-      else if (hole) line += ' '
-      else if (u && ul) line += '═'
-      else if (ul) line += '╝'
-      else if (u) line += '╚'
-      else line += ' '
-    }
-    out.push(line.trimEnd())
-  }
-  return out
+  const { ratio, estimated } = ratioOf(p)
+  return small(`${estimated ? '~' : ''}${Math.round(ratio * 100)}%`).map(l => `  ${l}`)
 }
 
 /** Drie gestapelde plakken, elk een teken verschoven voor diepte; de overgang #→%→= golft mee. */
@@ -111,12 +85,13 @@ export function slabs(ratio: number, t: number): string[] {
   const out: string[] = []
   for (let row = 0; row < 3; row += 1) {
     const wave = Math.round(Math.sin(t / 300 + row * 0.9) * 2)
-    const fade = Math.max(0, Math.min(f, 9 + wave))
+    // Vol is vol: dan geen overgang meer, alleen '#'.
+    const fade = f >= BAR ? 0 : Math.max(0, Math.min(f, 9 + wave))
     let s = ''
     for (let i = 0; i < BAR; i += 1) {
       if (i < f - fade) s += '#'
       else if (i < f - 1) s += '%'
-      else if (i === f - 1) s += '='
+      else if (i === f - 1 && f < BAR) s += '='
       else s += '.'
     }
     out.push(`${' '.repeat(2 - row)}[${s}]${row === 0 ? '' : row === 1 ? ':' : '::'}`)
@@ -124,7 +99,7 @@ export function slabs(ratio: number, t: number): string[] {
   return out
 }
 
-function short(label: string, max = 22): string {
+function short(label: string, max = 14): string {
   return label.length > max ? `${label.slice(0, max - 1)}…` : label
 }
 
@@ -147,28 +122,29 @@ export function stepsOf(p: Progress): string {
     shown = steps.slice(from, from + 3)
   }
   const mark = (s: Step) => (s.status === 'completed' ? '[x]' : s.status === 'in_progress' ? '[>]' : '[ ]')
-  return shown.map(s => `${mark(s)} ${short(s.label)}`).join('   ')
+  return shown.map(s => `${mark(s)} ${short(s.label)}`).join('  ')
 }
 
 /** De kopregel: titel, stap of acties, tijd en spinner. */
 export function headOf(p: Progress): string {
   const elapsed = Math.max(0, p.now - p.startedAt)
   const { estimated } = ratioOf(p)
-  const what = estimated ? `${p.tools} ops` : `stap ${Math.min(p.total, p.done + 1)}/${p.total}`
+  const what = p.finishedAt !== undefined ? 'klaar' : estimated ? `${p.tools} ops` : `stap ${Math.min(p.total, p.done + 1)}/${p.total}`
   return `voortgangsbalk ── ${what} ── ${clock(Math.round(elapsed / 1000))} ${SPINNER[Math.floor(elapsed / 250) % SPINNER.length]}`
 }
 
 /** Laatste regel: wat Claude nu doet, als shell-prompt met knipperende cursor. */
 export function promptOf(p: Progress): string {
   const cursor = Math.floor((p.now - p.startedAt) / 500) % 2 === 0 ? '_' : ' '
+  if (p.finishedAt !== undefined) return `$ echo klaar${cursor}`
   return `$ ${p.current !== '' ? p.current : 'claude --werkt'}${cursor}`
 }
 
-/** Knipt een regel in stukken per soort teken, zodat blokken en '#' fel zijn en randen en '.' gedimd. */
+/** Knipt een regel in stukken per soort teken, zodat lijnen en '#' fel zijn en '.', ':' en vonkjes gedimd. */
 export function runs(line: string): { text: string; dim: boolean }[] {
   const out: { text: string; dim: boolean }[] = []
   for (const ch of line) {
-    const dim = ch === '.' || ch === ':' || '╗║╝═╚'.includes(ch)
+    const dim = ch === '.' || ch === ':' || ch === "'" || ch === '`'
     const last = out[out.length - 1]
     if (last !== undefined && last.dim === dim) last.text += ch
     else out.push({ text: ch, dim })
@@ -194,13 +170,20 @@ function counts(tasks: Map<string, Task>) {
 
 async function sync($: EngineInterface, tasks: Map<string, Task>, current?: string, tool = false) {
   const c = counts(tasks)
-  await update($, progress, p =>
-    p === null ? p : { ...p, ...c, tools: p.tools + (tool ? 1 : 0), current: current ?? p.current },
-  )
+  await update($, progress, p => {
+    if (p === null) return p
+    const next: Progress = { ...p, ...c, tools: p.tools + (tool ? 1 : 0), current: current ?? p.current }
+    const raw = rawRatioOf(next)
+    // Alle stappen af: de ontploffing begint. Komt er weer werk bij, dan telt de balk verder.
+    if (!raw.estimated && raw.ratio >= 1) return { ...next, finishedAt: p.finishedAt ?? next.now }
+    const { finishedAt: _gone, ...rest } = next
+    return rest
+  })
 }
 
 export const register: Register = on => {
   let tick: Timer | undefined
+  let linger: Timer | undefined
   // Blijft over beurten heen bestaan: een takenlijst loopt vaak over meerdere berichten.
   const tasks = new Map<string, Task>()
 
@@ -233,6 +216,8 @@ export const register: Register = on => {
       const c = counts(tasks)
       // Een lijst die helemaal af is, hoort bij een vorige taak.
       if (c.done === c.total) tasks.clear()
+      linger?.cancel()
+      linger = undefined
       await update($, progress, () => ({ startedAt: now, now, tools: 0, ...counts(tasks), current: '' }))
       tick?.cancel()
       tick = $.clock.every(150, async () => {
@@ -295,9 +280,21 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     if (e.agentId === undefined) {
-      tick?.cancel()
-      tick = undefined
-      await update($, progress, () => null)
+      const now = await $.clock.now()
+      let finishedAt = now
+      // Klaar = 100%: start de ontploffing (als die nog niet liep) en laat het paneel even staan.
+      await update($, progress, p => {
+        if (p === null) return p
+        finishedAt = p.finishedAt ?? now
+        return { ...p, now, finishedAt }
+      })
+      linger?.cancel()
+      linger = $.clock.after(Math.max(1500, finishedAt + LINGER_MS - now), async () => {
+        tick?.cancel()
+        tick = undefined
+        linger = undefined
+        await update($, progress, () => null)
+      })
     }
     return next(e)
   })
@@ -313,7 +310,7 @@ export const register: Register = on => {
     const { ratio, estimated } = ratioOf(p)
     const color = estimated ? 'yellow' : 'green'
     const t = p.now - p.startedAt
-    const art = [...giant(`${estimated ? '~' : ''}${Math.round(ratio * 100)}%`).map(l => `      ${l}`), '', ...slabs(ratio, t)]
+    const art = [...heroOf(p), '', ...slabs(ratio, t)]
 
     return (
       <Box flexDirection="column" borderStyle="round" borderColor={color} paddingX={1} mono>
