@@ -5,10 +5,11 @@ import type { Progress } from '../types'
 
 const progress = atom({ plugin: 'voortgangsbalk', key: 'progress' } as const, null)
 
-const WIDTH = 24
+const WIDTH = 30
 
 function clock(seconds: number): string {
-  return seconds >= 60 ? `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, '0')}s` : `${seconds}s`
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}`
 }
 
 /** Hoe ver de taak is, van 0 tot 1, en of dat een schatting is. */
@@ -22,17 +23,30 @@ export function ratioOf(p: Progress): { ratio: number; estimated: boolean } {
   return { ratio: Math.min(0.9, 1 - Math.exp(-p.tools / 12)), estimated: true }
 }
 
-export function labelOf(p: Progress): string {
-  const time = clock(Math.max(0, Math.round((p.now - p.startedAt) / 1000)))
+const SPINNER = ['|', '/', '-', '\\']
+
+/** De statusregel, programmer-style: `[=====>....]  38%  stap 2/4  00:01:12  |` */
+export function statusOf(p: Progress): string {
+  const elapsed = Math.max(0, p.now - p.startedAt)
+  const time = clock(Math.round(elapsed / 1000))
   const { ratio, estimated } = ratioOf(p)
-  const pct = Math.round(ratio * 100)
-  if (!estimated) return `${pct}% · stap ${Math.min(p.total, p.done + 1)} van ${p.total} · ${time}`
-  return `~${pct}% (geschat) · ${p.tools} acties · ${time}`
+  const pct = `${estimated ? '~' : ''}${Math.round(ratio * 100)}%`.padStart(5)
+  const what = estimated ? `${p.tools} ops` : `stap ${Math.min(p.total, p.done + 1)}/${p.total}`
+  const spin = SPINNER[Math.floor(elapsed / 250) % SPINNER.length]
+  return `${barOf(ratio)} ${pct}  ${what}  ${time}  ${spin}`
 }
 
-export function lineOf(p: Progress): string {
-  const filled = Math.round(ratioOf(p).ratio * WIDTH)
-  return '▰'.repeat(filled) + '▱'.repeat(WIDTH - filled)
+/** `[==========>..............]`: '=' gedaan, '>' de kop, '.' nog te gaan. */
+export function barOf(ratio: number): string {
+  const filled = Math.round(Math.min(1, Math.max(0, ratio)) * WIDTH)
+  const body = filled >= WIDTH ? '='.repeat(WIDTH) : '='.repeat(Math.max(0, filled - 1)) + (filled > 0 ? '>' : '') + '.'.repeat(WIDTH - filled)
+  return `[${body}]`
+}
+
+/** Tweede regel: wat Claude nu doet, als shell-prompt met knipperende cursor. */
+export function promptOf(p: Progress): string {
+  const cursor = Math.floor((p.now - p.startedAt) / 500) % 2 === 0 ? '_' : ' '
+  return `$ ${p.current !== '' ? p.current : 'claude --werkt'}${cursor}`
 }
 
 function counts(tasks: Map<string, string>) {
@@ -161,27 +175,13 @@ export const register: Register = on => {
     if (e.props.hasSurvey || p === null) {
       return next(e)
     }
-    const { Box, Text, Progress: Bar } = $.ui.resolve(e)
-    const label = labelOf(p)
-    const current = p.current !== '' ? <Text dimColor>↳ {p.current}</Text> : null
-
-    if (e.surface !== 'terminal') {
-      const { ratio, estimated } = ratioOf(p)
-      return (
-        <Box flexDirection="column" gap="xs">
-          <Bar label={p.current !== '' ? p.current : 'Claude is bezig'} value={ratio} valueText={label} color={estimated ? undefined : 'success'} />
-          <Text dimColor>{label}</Text>
-        </Box>
-      )
-    }
+    const { Box, Text } = $.ui.resolve(e)
+    const estimated = ratioOf(p).estimated
 
     return (
-      <Box flexDirection="column">
-        <Box>
-          <Text color={ratioOf(p).estimated ? 'cyan' : 'green'}>{lineOf(p)}</Text>
-          <Text dimColor> {label}</Text>
-        </Box>
-        {current}
+      <Box flexDirection="column" mono>
+        <Text mono color={estimated ? 'yellow' : 'green'}>{statusOf(p)}</Text>
+        <Text mono dimColor>{promptOf(p)}</Text>
       </Box>
     )
   })

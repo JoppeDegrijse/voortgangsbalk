@@ -2,10 +2,17 @@
 
 Een mod voor Claude Code die boven het invoerveld een voortgangsbalk toont zolang Claude aan een taak werkt.
 
-- De mod vraagt Claude om bij elke taak eerst een stappenplan te maken. De balk toont dan hoeveel procent af is (bijv. `60% · stap 4 van 5 · 1m12s`), met eronder waar Claude nu mee bezig is. Een stap die bezig is telt voor de helft.
+Old-school ASCII, programmer-style:
+
+```
+[==================>...........]   63%  stap 3/4  00:01:12  /
+$ Teststap 3 uitvoeren_
+```
+
+- De mod vraagt Claude om bij elke taak eerst een stappenplan te maken. De balk toont dan hoeveel procent af is, welke stap bezig is en de verstreken tijd; eronder staat als shell-prompt waar Claude nu mee bezig is. Een stap die bezig is telt voor de helft.
 - Een stappenplan dat over meerdere berichten loopt, blijft doorlopen tot alle stappen af zijn.
-- Zonder stappenplan (bijv. bij een korte vraag) toont de balk een geschat percentage op basis van het aantal acties (bijv. `~45% (geschat) · 9 acties · 1m05s`), nooit hoger dan 90%.
-- In de terminal is de balk groen bij een echt stappenplan en cyaan bij een schatting; in de desktop- en mobiele app staat de voortgangsbalk van de app zelf.
+- Zonder stappenplan (bijv. bij een korte vraag) toont de balk een geschat percentage op basis van het aantal acties, met een `~` ervoor (bijv. `~53%  9 ops`), nooit hoger dan 90%.
+- Groen bij een echt stappenplan, geel bij een schatting. Altijd in een monospaced lettertype, ook in de desktop- en mobiele app.
 - Zodra Claude klaar is, verdwijnt de balk.
 
 ## Installeren
