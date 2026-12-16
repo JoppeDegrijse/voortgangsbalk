@@ -1,3 +1,8 @@
+export type Step = {
+  label: string
+  status: string
+}
+
 export type Progress = {
   startedAt: number
   now: number
@@ -6,6 +11,7 @@ export type Progress = {
   done: number
   active?: number
   current: string
+  steps?: Step[]
 }
 
 declare module 'claude-code' {
