@@ -5,7 +5,7 @@ import type { Progress } from '../types'
 
 const progress = atom({ plugin: 'voortgangsbalk', key: 'progress' } as const, null)
 
-const WIDTH = 30
+const WIDTH = 32
 
 function clock(seconds: number): string {
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -25,22 +25,56 @@ export function ratioOf(p: Progress): { ratio: number; estimated: boolean } {
 
 const SPINNER = ['|', '/', '-', '\\']
 
-/** De statusregel, programmer-style: `[=====>....]  38%  stap 2/4  00:01:12  |` */
-export function statusOf(p: Progress): string {
-  const elapsed = Math.max(0, p.now - p.startedAt)
-  const time = clock(Math.round(elapsed / 1000))
-  const { ratio, estimated } = ratioOf(p)
-  const pct = `${estimated ? '~' : ''}${Math.round(ratio * 100)}%`.padStart(5)
-  const what = estimated ? `${p.tools} ops` : `stap ${Math.min(p.total, p.done + 1)}/${p.total}`
-  const spin = SPINNER[Math.floor(elapsed / 250) % SPINNER.length]
-  return `${barOf(ratio)} ${pct}  ${what}  ${time}  ${spin}`
+// Zevensegment-cijfers, drie regels hoog.
+const SEG: Record<string, [string, string, string]> = {
+  '0': [' _ ', '| |', '|_|'], '1': ['   ', '  |', '  |'], '2': [' _ ', ' _|', '|_ '],
+  '3': [' _ ', ' _|', ' _|'], '4': ['   ', '|_|', '  |'], '5': [' _ ', '|_ ', ' _|'],
+  '6': [' _ ', '|_ ', '|_|'], '7': [' _ ', '  |', '  |'], '8': [' _ ', '|_|', '|_|'],
+  '9': [' _ ', '|_|', ' _|'], '%': ['   ', 'O/ ', '/O '], '~': ['   ', '/\\/', '   '], ' ': ['   ', '   ', '   '],
+}
+export function big(text: string): [string, string, string] {
+  const rows: [string, string, string] = ['', '', '']
+  for (const ch of text) {
+    const g = SEG[ch] ?? SEG[' ']!
+    for (let r = 0; r < 3; r += 1) rows[r] = `${rows[r] ?? ""}${g[r] ?? ""}`
+  }
+  return rows
 }
 
-/** `[==========>..............]`: '=' gedaan, '>' de kop, '.' nog te gaan. */
-export function barOf(ratio: number): string {
-  const filled = Math.round(Math.min(1, Math.max(0, ratio)) * WIDTH)
-  const body = filled >= WIDTH ? '='.repeat(WIDTH) : '='.repeat(Math.max(0, filled - 1)) + (filled > 0 ? '>' : '') + '.'.repeat(WIDTH - filled)
-  return `[${body}]`
+/** Een 3D-balk van zes regels; `t` in ms laat de lichtstreep schuiven. */
+export function bar3d(ratio: number, t: number): string[] {
+  const f = Math.round(Math.min(1, Math.max(0, ratio)) * WIDTH)
+  const glint = f > 0 ? Math.floor(t / 90) % (f + 6) - 3 : -99
+  const front = (row: number) => {
+    let s = ''
+    for (let i = 0; i < WIDTH; i += 1) {
+      if (i < f) s += Math.abs(i - glint - row) <= 1 ? '█' : '▓'
+      else if (i === f) s += '│'
+      else s += ' '
+    }
+    return s
+  }
+  const top = (edge: string) => {
+    let s = ''
+    for (let i = 0; i < WIDTH; i += 1) s += i < f ? '▒' : i === f ? '/' : edge
+    return s
+  }
+  return [
+    `   ${'_'.repeat(WIDTH)}`,
+    `  /${top(' ')}/│`,
+    ` /${top('_')}/ │`,
+    `│${front(0)}│  │`,
+    `│${front(1)}│ /`,
+    `│${front(2).replace(/ /g, '_')}│/`,
+  ]
+}
+/** Wat naast het blok staat, regel per regel: info bovenaan, grote cijfers naast de voorkant. */
+export function sideOf(p: Progress): string[] {
+  const elapsed = Math.max(0, p.now - p.startedAt)
+  const { ratio, estimated } = ratioOf(p)
+  const what = estimated ? `${p.tools} ops` : `stap ${Math.min(p.total, p.done + 1)}/${p.total}`
+  const spin = SPINNER[Math.floor(elapsed / 250) % SPINNER.length]
+  return ['', `${what} · ${clock(Math.round(elapsed / 1000))}  ${spin}`, '', ...big(`${estimated ? '~' : ''}${Math.round(ratio * 100)}%`)]
 }
 
 /** Tweede regel: wat Claude nu doet, als shell-prompt met knipperende cursor. */
@@ -177,10 +211,17 @@ export const register: Register = on => {
     }
     const { Box, Text } = $.ui.resolve(e)
     const estimated = ratioOf(p).estimated
+    const art = bar3d(ratioOf(p).ratio, p.now - p.startedAt)
+    const side = sideOf(p)
 
     return (
       <Box flexDirection="column" mono>
-        <Text mono color={estimated ? 'yellow' : 'green'}>{statusOf(p)}</Text>
+        {art.map((line, i) => (
+          <Box key={`r${i}`} flexDirection="row" mono>
+            <Text mono color={estimated ? 'yellow' : 'green'}>{line.padEnd(WIDTH + 6)}</Text>
+            <Text mono bold={i >= 3}>{side[i] ?? ''}</Text>
+          </Box>
+        ))}
         <Text mono dimColor>{promptOf(p)}</Text>
       </Box>
     )
