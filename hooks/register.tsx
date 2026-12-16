@@ -156,7 +156,9 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const p = await read($, progress)
-    if (e.props.hasSurvey || !e.props.isWorking || p === null) {
+    // Niet op e.props.isWorking vertrouwen: de desktop-app meldt die als false terwijl Claude werkt.
+    // De balk staat er van turn.start tot turn.complete; daartussen is `progress` niet null.
+    if (e.props.hasSurvey || p === null) {
       return next(e)
     }
     const { Box, Text, Progress: Bar } = $.ui.resolve(e)
