@@ -15,9 +15,6 @@ Een omkaderd ASCII-paneel in 3D, programmer-style:
 │   [#########%%%%%%%=...........................]   │
 │  [##########%%%%%%=...........................]:   │
 │ [#########%%%%%%%=...........................]::   │
-│                                                    │
-│   [x] Bestanden sca…  [>] Query optimal…  [ ] Tests draaien
-│ $ Query optimaliseren_                             │
 ╰────────────────────────────────────────────────────╯
 ```
 
@@ -31,8 +28,7 @@ Bij 100% ontploft het percentage (`\|/` → `-=< BOOM >=-` → `( KABOOM )`) en 
 
 - Het percentage in een klein font van echte ASCII-tekens (`_ | / \`).
 - Drie balken staan verspringend achter elkaar als plakken; de overgang `#` → `%` → `=` golft mee terwijl Claude werkt.
-- Daaronder de vorige, huidige en volgende stap uit Claude's takenlijst (`[x]`, `[>]`, `[ ]`) en als shell-prompt wat Claude nu doet.
-- De ontploffing start zodra alle stappen af zijn, of anders wanneer Claude klaar is; het paneel blijft dan nog zo'n 3 seconden staan.
+- De ontploffing start zodra alle stappen af zijn, of anders wanneer Claude klaar is; het paneel blijft dan nog zo'n 4 seconden staan.
 - De mod vraagt Claude om bij elke taak eerst een stappenplan te maken. Het paneel toont dan hoeveel procent af is, welke stap bezig is en de verstreken tijd. Een stap die bezig is telt voor de helft.
 - Een stappenplan dat over meerdere berichten loopt, blijft doorlopen tot alle stappen af zijn.
 - Zonder stappenplan (bijv. bij een korte vraag) toont de balk een geschat percentage op basis van het aantal acties, met een `~` ervoor, nooit hoger dan 90%.

@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import type { Progress, Step } from '../types'
+import type { Progress } from '../types'
 
 const progress = atom({ plugin: 'voortgangsbalk', key: 'progress' } as const, null)
 
@@ -60,9 +60,9 @@ const BOOM: string[][] = [
   [" .  '   *   .   '  .", '  *   ( KABOOM )   *', " '  .   *   '   .  '"],
   ["   .    '    .   '", ' *    . ` , .    *', "   '    .    '   ."],
 ]
-const FRAME_MS = 160
+const FRAME_MS = 300
 /** Hoe lang de balk na 100% blijft staan: ontploffing en daarna "KLAAR!". */
-export const LINGER_MS = 3200
+export const LINGER_MS = 4400
 
 /** Het grote stuk van het paneel: percentage, ontploffing of KLAAR!. */
 export function heroOf(p: Progress): string[] {
@@ -99,45 +99,12 @@ export function slabs(ratio: number, t: number): string[] {
   return out
 }
 
-function short(label: string, max = 14): string {
-  return label.length > max ? `${label.slice(0, max - 1)}…` : label
-}
-
-/** De stappenregel: de laatst afgeronde stap, de huidige en de volgende. */
-export function stepsOf(p: Progress): string {
-  const { ratio, estimated } = ratioOf(p)
-  let shown: Step[]
-  if (estimated || p.steps === undefined || p.steps.length === 0) {
-    const phase = ratio < 0.3 ? 0 : ratio < 0.75 ? 1 : 2
-    shown = ['opstarten', 'aan het werk', 'afronden'].map((label, i) => ({
-      label,
-      status: i < phase ? 'completed' : i === phase ? 'in_progress' : 'pending',
-    }))
-  } else {
-    const steps = p.steps
-    let at = steps.findIndex(s => s.status === 'in_progress')
-    if (at < 0) at = steps.findIndex(s => s.status !== 'completed')
-    if (at < 0) at = steps.length - 1
-    const from = Math.max(0, Math.min(at - 1, steps.length - 3))
-    shown = steps.slice(from, from + 3)
-  }
-  const mark = (s: Step) => (s.status === 'completed' ? '[x]' : s.status === 'in_progress' ? '[>]' : '[ ]')
-  return shown.map(s => `${mark(s)} ${short(s.label)}`).join('  ')
-}
-
 /** De kopregel: titel, stap of acties, tijd en spinner. */
 export function headOf(p: Progress): string {
   const elapsed = Math.max(0, p.now - p.startedAt)
   const { estimated } = ratioOf(p)
   const what = p.finishedAt !== undefined ? 'klaar' : estimated ? `${p.tools} ops` : `stap ${Math.min(p.total, p.done + 1)}/${p.total}`
   return `voortgangsbalk ── ${what} ── ${clock(Math.round(elapsed / 1000))} ${SPINNER[Math.floor(elapsed / 250) % SPINNER.length]}`
-}
-
-/** Laatste regel: wat Claude nu doet, als shell-prompt met knipperende cursor. */
-export function promptOf(p: Progress): string {
-  const cursor = Math.floor((p.now - p.startedAt) / 500) % 2 === 0 ? '_' : ' '
-  if (p.finishedAt !== undefined) return `$ echo klaar${cursor}`
-  return `$ ${p.current !== '' ? p.current : 'claude --werkt'}${cursor}`
 }
 
 /** Knipt een regel in stukken per soort teken, zodat lijnen en '#' fel zijn en '.', ':' en vonkjes gedimd. */
@@ -324,9 +291,6 @@ export const register: Register = on => {
             {line === '' ? <Text mono> </Text> : null}
           </Box>
         ))}
-        <Text mono> </Text>
-        <Text mono color={color}>{`  ${stepsOf(p)}`}</Text>
-        <Text mono dimColor>{promptOf(p)}</Text>
       </Box>
     )
   })
