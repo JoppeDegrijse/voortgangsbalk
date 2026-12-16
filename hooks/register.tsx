@@ -7,50 +7,55 @@ const progress = atom({ plugin: 'voortgangsbalk', key: 'progress' } as const, nu
 
 const WIDTH = 24
 
-function bar(p: Progress): { line: string; label: string } {
-  const seconds = Math.max(0, Math.round((p.now - p.startedAt) / 1000))
-  const time = seconds >= 60 ? `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, '0')}s` : `${seconds}s`
-
-  if (p.total > 0) {
-    const ratio = Math.min(1, p.done / p.total)
-    const filled = Math.round(ratio * WIDTH)
-    return {
-      line: '█'.repeat(filled) + '░'.repeat(WIDTH - filled),
-      label: `${Math.round(ratio * 100)}% · ${p.done} klaar, ${p.total - p.done} te gaan · ${time}`,
-    }
-  }
-
-  // Geen takenlijst: een heen-en-weer schuivend blokje (onbepaalde voortgang).
-  const block = 5
-  const span = WIDTH - block
-  const step = Math.floor((p.now - p.startedAt) / 250) % (span * 2)
-  const pos = step <= span ? step : span * 2 - step
-  return {
-    line: '░'.repeat(pos) + '█'.repeat(block) + '░'.repeat(span - pos),
-    label: `nog geen stappenplan · ${p.tools} acties · ${time}`,
-  }
+function clock(seconds: number): string {
+  return seconds >= 60 ? `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, '0')}s` : `${seconds}s`
 }
 
-async function bump($: EngineInterface, counts: { total: number; done: number }, current?: string) {
+/** Hoe ver de taak is, van 0 tot 1, en of dat een schatting is. */
+export function ratioOf(p: Progress): { ratio: number; estimated: boolean } {
+  if (p.total > 0) {
+    // Een stap die bezig is telt voor de helft, zodat de balk niet stilstaat.
+    const ratio = Math.min(1, (p.done + 0.5 * (p.active ?? 0)) / p.total)
+    return { ratio, estimated: false }
+  }
+  // Geen takenlijst: schat op basis van het aantal acties, nooit boven 90%.
+  return { ratio: Math.min(0.9, 1 - Math.exp(-p.tools / 12)), estimated: true }
+}
+
+export function labelOf(p: Progress): string {
+  const time = clock(Math.max(0, Math.round((p.now - p.startedAt) / 1000)))
+  const { ratio, estimated } = ratioOf(p)
+  const pct = Math.round(ratio * 100)
+  if (!estimated) return `${pct}% · stap ${Math.min(p.total, p.done + 1)} van ${p.total} · ${time}`
+  return `~${pct}% (geschat) · ${p.tools} acties · ${time}`
+}
+
+export function lineOf(p: Progress): string {
+  const filled = Math.round(ratioOf(p).ratio * WIDTH)
+  return '▰'.repeat(filled) + '▱'.repeat(WIDTH - filled)
+}
+
+function counts(tasks: Map<string, string>) {
+  let done = 0
+  let active = 0
+  for (const s of tasks.values()) {
+    if (s === 'completed') done += 1
+    if (s === 'in_progress') active += 1
+  }
+  return { total: tasks.size, done, active }
+}
+
+async function sync($: EngineInterface, tasks: Map<string, string>, current?: string, tool = false) {
+  const c = counts(tasks)
   await update($, progress, p =>
-    p === null ? p : { ...p, ...counts, tools: p.tools + 1, current: current ?? p.current },
+    p === null ? p : { ...p, ...c, tools: p.tools + (tool ? 1 : 0), current: current ?? p.current },
   )
 }
 
 export const register: Register = on => {
   let tick: Timer | undefined
-  const statuses = new Map<string, string>()
-  let created = 0
-
-  const counts = () => {
-    let done = 0
-    let deleted = 0
-    for (const s of statuses.values()) {
-      if (s === 'completed') done += 1
-      if (s === 'deleted') deleted += 1
-    }
-    return { total: Math.max(0, created - deleted), done }
-  }
+  // Blijft over beurten heen bestaan: een takenlijst loopt vaak over meerdere berichten.
+  const tasks = new Map<string, string>()
 
   // Vraag Claude om bij elke taak eerst een stappenplan te maken, zodat de balk echte voortgang toont.
   on('prompt.compose', async ($, e, next) => {
@@ -63,7 +68,7 @@ export const register: Register = on => {
         : 'write the full list of steps with TodoWrite before you start, then update it to mark each step in_progress when you begin it and completed as soon as it is done'
     return {
       sections: [
-        ...composed.sections,
+        ...composed.sections.filter(s => s.id !== 'voortgangsbalk:plan'),
         {
           id: 'voortgangsbalk:plan',
           scope: 'session',
@@ -78,15 +83,12 @@ export const register: Register = on => {
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
       const now = await $.clock.now()
-      // Een onafgewerkt stappenplan van een vorige beurt loopt door; een afgewerkt begint opnieuw.
-      const before = counts()
-      if (before.done >= before.total) {
-        statuses.clear()
-        created = 0
-      }
-      await update($, progress, () => ({ startedAt: now, now, tools: 0, ...counts(), current: '' }))
+      const c = counts(tasks)
+      // Een lijst die helemaal af is, hoort bij een vorige taak.
+      if (c.done === c.total) tasks.clear()
+      await update($, progress, () => ({ startedAt: now, now, tools: 0, ...counts(tasks), current: '' }))
       tick?.cancel()
-      tick = $.clock.every(250, async () => {
+      tick = $.clock.every(500, async () => {
         const t = await $.clock.now()
         await update($, progress, p => (p === null ? p : { ...p, now: t }))
       })
@@ -96,16 +98,32 @@ export const register: Register = on => {
 
   on('tool.call', { tool: 'TaskCreate' }, async ($, e, next) => {
     const ran = await next(e)
-    if (e.agentId === undefined && ran.deny === undefined && ran.isError !== true) created += 1
+    if (ran.deny === undefined && ran.isError !== true) {
+      const id = (ran.result as { task?: { id?: string } } | undefined)?.task?.id
+      if (typeof id === 'string') tasks.set(id, 'pending')
+      await sync($, tasks)
+    }
     return ran
   })
 
   on('tool.call', { tool: 'TaskUpdate' }, async ($, e, next) => {
     if (!('taskId' in e)) return next(e)
     const ran = await next(e)
-    if (e.agentId === undefined && e.status !== undefined && ran.deny === undefined) {
-      statuses.set(e.taskId, e.status)
-      if (e.status === 'in_progress') await bump($, counts(), e.activeForm ?? e.subject)
+    if (ran.deny === undefined && ran.isError !== true && e.status !== undefined) {
+      if (e.status === 'deleted') tasks.delete(e.taskId)
+      else tasks.set(e.taskId, e.status)
+      await sync($, tasks, e.status === 'in_progress' ? (e.activeForm ?? e.subject ?? tasks.get(e.taskId)) : undefined)
+    }
+    return ran
+  })
+
+  on('tool.call', { tool: 'TaskList' }, async ($, e, next) => {
+    const ran = await next(e)
+    const list = (ran.result as { tasks?: { id: string; status: string }[] } | undefined)?.tasks
+    if (ran.deny === undefined && ran.isError !== true && Array.isArray(list)) {
+      tasks.clear()
+      for (const t of list) tasks.set(t.id, t.status)
+      await sync($, tasks)
     }
     return ran
   })
@@ -113,18 +131,17 @@ export const register: Register = on => {
   on('tool.call', { tool: 'TodoWrite' }, async ($, e, next) => {
     if (!('todos' in e)) return next(e)
     const ran = await next(e)
-    if (e.agentId === undefined && ran.deny === undefined) {
-      statuses.clear()
-      created = e.todos.length
-      e.todos.forEach((t, i) => statuses.set(String(i), t.status))
-      await bump($, counts(), e.todos.find(t => t.status === 'in_progress')?.activeForm)
+    if (ran.deny === undefined && ran.isError !== true) {
+      tasks.clear()
+      e.todos.forEach((t, i) => tasks.set(`todo-${i}`, t.status))
+      await sync($, tasks, e.todos.find(t => t.status === 'in_progress')?.activeForm)
     }
     return ran
   })
 
   on('tool.call', async ($, e, next) => {
     const ran = await next(e)
-    if (e.agentId === undefined) await bump($, counts())
+    if (e.agentId === undefined) await sync($, tasks, undefined, true)
     return ran
   })
 
@@ -142,15 +159,27 @@ export const register: Register = on => {
     if (e.props.hasSurvey || !e.props.isWorking || p === null) {
       return next(e)
     }
-    const { Box, Text } = $.ui.resolve(e)
-    const { line, label } = bar(p)
+    const { Box, Text, Progress: Bar } = $.ui.resolve(e)
+    const label = labelOf(p)
+    const current = p.current !== '' ? <Text dimColor>↳ {p.current}</Text> : null
+
+    if (e.surface !== 'terminal') {
+      const { ratio, estimated } = ratioOf(p)
+      return (
+        <Box flexDirection="column" gap="xs">
+          <Bar label={p.current !== '' ? p.current : 'Claude is bezig'} value={ratio} valueText={label} color={estimated ? undefined : 'success'} />
+          <Text dimColor>{label}</Text>
+        </Box>
+      )
+    }
+
     return (
       <Box flexDirection="column">
         <Box>
-          <Text color="cyan">{line}</Text>
+          <Text color={ratioOf(p).estimated ? 'cyan' : 'green'}>{lineOf(p)}</Text>
           <Text dimColor> {label}</Text>
         </Box>
-        {p.current !== '' ? <Text dimColor>↳ {p.current}</Text> : null}
+        {current}
       </Box>
     )
   })

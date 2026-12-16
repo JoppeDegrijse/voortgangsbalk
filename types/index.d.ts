@@ -4,6 +4,7 @@ export type Progress = {
   tools: number
   total: number
   done: number
+  active?: number
   current: string
 }
 
